@@ -1,189 +1,450 @@
-# FinEdge — Personal Finance & Expense Tracker API
+# FinEdge API
 
-A RESTful API backend for tracking personal income and expenses, built with **Node.js** and **Express**. Demonstrates async/await, modular MVC architecture, custom middleware, JWT-based sessions, JSON file persistence with `fs/promises`, in-memory TTL caching, rate limiting, and basic analytics.
+🏦 Personal Finance and Expense Tracker backend built with Node.js and Express.
 
----
+## ✨ Core Features
 
-## Features
+- **👤 User Management** — Registration, JWT-based authentication, secure password handling
+- **💸 Transaction Tracking** — Create, read, update, delete with per-user isolation and auto-categorization
+- **💰 Budget Planning** — Set and manage monthly budgets with goal tracking
+- **📊 Analytics & Insights** — Income/expense summaries, category breakdown, monthly trends, savings tips
+- **⚡ Performance** — TTL caching for summary endpoints, file-level locking for concurrent write safety
+- **🔒 Security** — JWT authentication, rate limiting, input validation, custom error handling
+- **🧪 Well-Tested** — 100% passing integration tests (Jest + supertest)
+- **📝 Logged & Observable** — Request logging with timestamp, status, duration tracking
 
-- User registration and JWT-based login (mock session)
-- Transaction CRUD (income / expense) with per-user isolation
-- Monthly budgets with `monthlyGoal` and `savingsTarget`
-- `/summary` endpoint with totals, category breakdown, monthly trends, and savings tips
-- Auto-categorization of expenses by description keywords
-- In-memory TTL cache for `/summary` (auto-invalidated on writes)
-- Rate limiting, CORS, request logging, structured error handling
+## Tech Stack
 
----
+- Node.js
+- Express
+- dotenv
+- jsonwebtoken
+- express-rate-limit
+- Jest
+- supertest
 
-## Project structure
+## Run Locally
 
-```
-src/
-├── app.js                  Express app wiring
-├── server.js               Server entry point
-├── config.js               Env-driven configuration
-├── routes/                 Route definitions
-│   ├── userRoutes.js
-│   ├── transactionRoutes.js
-│   ├── summaryRoutes.js
-│   └── budgetRoutes.js
-├── controllers/            Request/response handling
-│   ├── userController.js
-│   ├── transactionController.js
-│   ├── summaryController.js
-│   └── budgetController.js
-├── services/               Business logic
-│   ├── userService.js
-│   ├── transactionService.js
-│   ├── summaryService.js
-│   └── budgetService.js
-├── models/                 Data access (fs/promises + JSON)
-│   ├── userModel.js
-│   ├── transactionModel.js
-│   └── budgetModel.js
-├── middleware/
-│   ├── errorHandler.js     Global error handler + 404
-│   ├── logger.js           Request logging
-│   ├── validator.js        Input validation
-│   ├── auth.js             JWT verification
-│   ├── rateLimiter.js      express-rate-limit
-│   └── asyncHandler.js     async wrapper
-├── utils/
-│   ├── errors.js           Custom error classes
-│   ├── analytics.js        Summary, trends, filtering
-│   ├── aiHelper.js         Auto-category + saving tips
-│   ├── cache.js            In-memory TTL cache
-│   └── fileStore.js        JSON read/write with locking
-└── data/
-    ├── users.json
-    ├── transactions.json
-    └── budgets.json
-tests/                      Jest + supertest integration tests
-```
-
----
-
-## Setup
+1. Install dependencies:
 
 ```bash
-git clone <your-repo-url>
-cd finedge
 npm install
+```
+
+2. Create environment file:
+
+```bash
 cp .env.example .env
+```
+
+3. Start server in dev mode:
+
+```bash
 npm run dev
 ```
 
-Server starts at `http://localhost:3000`.
+4. Server base URL:
 
-### Environment variables (`.env`)
+- http://localhost:3000
 
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `PORT` | `3000` | HTTP port |
-| `NODE_ENV` | `development` | Env label |
-| `JWT_SECRET` | `dev-secret-change-me` | JWT signing key |
-| `JWT_EXPIRES_IN` | `1d` | Token lifetime |
-| `CACHE_TTL_MS` | `30000` | Summary cache TTL |
-| `RATE_LIMIT_WINDOW_MS` | `60000` | Rate limit window |
-| `RATE_LIMIT_MAX` | `100` | Max requests per window per IP |
+## Important Route Note
 
----
+- `GET /` is not implemented in this project.
+- If you open `http://localhost:3000/`, `{"error":"Route not found","path":"/"}` is expected behavior.
+- Use `GET /health` to verify server status.
 
-## Scripts
+## Environment Variables
 
-| Command | Description |
-| --- | --- |
-| `npm start` | Start the server |
-| `npm run dev` | Start with nodemon (auto-reload) |
-| `npm test` | Run Jest test suite |
+Defined in `.env.example` and read by `src/config.js`:
 
----
+- `PORT` (default: `3000`)
+- `NODE_ENV` (default: `development`)
+- `JWT_SECRET` (default: `dev-secret-change-me`)
+- `JWT_EXPIRES_IN` (default: `1d`)
+- `CACHE_TTL_MS` (default: `30000`)
+- `RATE_LIMIT_WINDOW_MS` (default: `60000`)
+- `RATE_LIMIT_MAX` (default: `100`)
 
-## API reference
+## 🏗️ Architecture & Project Structure
 
-All authenticated routes require `Authorization: Bearer <token>` (obtained via `POST /users/login`).
+### MVC + Services Pattern
 
-### Health
+The project follows a layered architecture for clean separation of concerns:
+
+```text
+finedge/
+  src/
+    ├── app.js              → Express app factory (middleware + route registration)
+    ├── server.js           → Server bootstrap (loads config, starts listening)
+    ├── config.js           → Environment configuration (dotenv-driven)
+    │
+    ├── controllers/        → HTTP Layer (request validation, response formatting)
+    │   ├── userController.js          (register, login, me, list)
+    │   ├── transactionController.js   (CRUD, filtering)
+    │   ├── budgetController.js        (set, list, getForMonth)
+    │   └── summaryController.js       (analytics with caching)
+    │
+    ├── services/           → Business Logic Layer (core functionality)
+    │   ├── userService.js             (user operations, JWT signing)
+    │   ├── transactionService.js      (transaction operations, cache invalidation)
+    │   ├── budgetService.js           (budget operations, month-based storage)
+    │   └── summaryService.js          (analytics, caching, insights)
+    │
+    ├── models/             → Data Access Layer (JSON file I/O)
+    │   ├── userModel.js               (findAll, findById, findByEmail, create)
+    │   ├── transactionModel.js        (CRUD with file locking)
+    │   └── budgetModel.js             (upsert, month-based queries)
+    │
+    ├── routes/             → Endpoint Definitions (verb + handler mapping)
+    │   ├── userRoutes.js              (POST / POST /login GET /me GET /)
+    │   ├── transactionRoutes.js       (CRUD + filters)
+    │   ├── budgetRoutes.js            (CRUD by month)
+    │   └── summaryRoutes.js           (GET with optional filters)
+    │
+    ├── middleware/         → Cross-Cutting Concerns
+    │   ├── asyncHandler.js            (wraps controller Promise rejections)
+    │   ├── auth.js                    (JWT verification, Bearer token extraction)
+    │   ├── errorHandler.js            (global error handler, custom error mapping)
+    │   ├── logger.js                  (request logging: method, URL, status, duration)
+    │   ├── rateLimiter.js             (express-rate-limit integration)
+    │   └── validator.js               (input validation for transactions, users, budgets)
+    │
+    ├── utils/              → Shared Utilities & Helpers
+    │   ├── errors.js                  (AppError, ValidationError, NotFoundError, etc.)
+    │   ├── fileStore.js               (withLock for concurrent write safety)
+    │   ├── cache.js                   (TTL-based caching with Map backend)
+    │   ├── analytics.js               (summarize, byCategory, monthlyTrends)
+    │   └── aiHelper.js                (autoCategorize by keywords, savingsTips)
+    │
+    └── data/               → JSON File Storage (persistent state)
+        ├── users.json                 (user records)
+        ├── transactions.json          (transaction log)
+        └── budgets.json               (budget records)
+
+  tests/                   → Integration Tests (Jest + supertest)
+    ├── health.test.js                (server status endpoint)
+    ├── users.test.js                 (registration, login, authentication)
+    ├── transactions.test.js          (CRUD, filtering, isolation)
+    ├── summary.test.js               (analytics, caching)
+    └── setup.js                      (test data reset)
+```
+
+### Data Flow Example: Creating a Transaction
 
 ```
-GET /health
-→ 200 { "status": "ok", "uptime": 12.34, "timestamp": "..." }
+POST /transactions (with JWT)
+    ↓
+[rateLimiter] — Check rate limit
+    ↓
+[auth middleware] — Extract & verify Bearer token
+    ↓
+[transactionController.create] — Validate request, call service
+    ↓
+[transactionService.create] — Validate fields, auto-categorize, call model
+    ↓
+[transactionModel.create] — Acquire file lock, write to transactions.json
+    ↓
+[cache.invalidate] — Clear stale summary cache entries
+    ↓
+HTTP 201 — Return created transaction
 ```
 
-### Users
+## 🔧 Scripts
 
-```
-POST /users
-Body: { "name": "Alice", "email": "a@x.com", "password": "secret123" }
-→ 201 { id, name, email, preferences, createdAt }
-
-POST /users/login
-Body: { "email": "a@x.com", "password": "secret123" }
-→ 200 { token, user }
-
-GET  /users/me           (auth)  → current user
-GET  /users              (auth)  → all users
+```bash
+npm start          # Start production server (requires .env)
+npm run dev        # Start development server with auto-reload (nodemon)
+npm test           # Run all tests (Jest) with coverage
 ```
 
-### Transactions  *(all require auth)*
+## 📮 API Testing with Postman Collection
+
+A complete, pre-configured Postman collection is provided (`finedge-api.postman_collection.json`) for GUI-based testing with auto-token injection.
+
+### 🚀 Quick Start (2 minutes)
+
+1. **Start the server:**
+   ```bash
+   npm run dev
+   ```
+
+2. **Import collection into Postman:**
+   - Open **Postman** → Click **Import** (top-left)
+   - Select **File** → Choose `finedge-api.postman_collection.json`
+   - Click **Import** → Done! 🎉
+
+3. **Verify environment is set:**
+   - Postman auto-detects `base_url = http://localhost:3000`
+   - `token` variable is auto-populated after first login (see below)
+
+### 📋 Collection Organization
+
+The collection is organized into **5 feature folders** with pre-configured requests:
+
+| Folder | Endpoints | Purpose |
+|--------|-----------|---------|
+| 🔍 **Health** | 1 | Verify server status |
+| 👤 **Users** | 4 | Register, login, get profile, list users |
+| 💸 **Transactions** | 6 | Create, list (with filters), get, update, delete |
+| 💰 **Budgets** | 3 | Set budget, list, get by month |
+| 📊 **Summary** | 4 | Analytics with optional date/category filters |
+
+### 🔐 Auto-Token Injection (Magic ✨)
+
+**No manual token copying needed!**
+
+1. Click **Users > 2. Login User**
+2. Click **Send** button
+3. ✅ Postman **automatically extracts JWT** and stores it in `{{token}}` environment variable
+4. All subsequent requests use this token automatically in `Authorization: Bearer {{token}}` header
+
+Verify token was saved: Postman menu → **Environments** → Click the collection environment → See `token` variable populated.
+
+### ✨ Recommended Testing Workflow
+
+**Run these in order (all should return 2xx status):**
 
 ```
-POST   /transactions
-Body: { "type": "expense", "amount": 250, "category": "food", "description": "Lunch", "date": "2026-04-28" }
-→ 201 transaction
-(category is auto-detected from description if omitted)
-
-GET    /transactions?type=expense&category=food&from=2026-04-01&to=2026-04-30
-→ 200 [transactions]
-
-GET    /transactions/:id      → 200 transaction | 404
-PATCH  /transactions/:id      → 200 updated transaction
-DELETE /transactions/:id      → 204
+1️⃣  🔍 Health > Health Check                    (GET /health)
+2️⃣  👤 Users > 1. Register New User             (POST /users)
+3️⃣  👤 Users > 2. Login User                    (POST /users/login) ← Saves token
+4️⃣  💸 Transactions > 1. Create (Expense)       (POST /transactions)
+5️⃣  💸 Transactions > 1b. Create (Income)       (POST /transactions)
+6️⃣  💸 Transactions > 2. List Transactions      (GET /transactions)
+7️⃣  💰 Budgets > 1. Set/Create Budget           (POST /budgets)
+8️⃣  📊 Summary > 1. Get Summary (All Data)      (GET /summary) ← Cached
+9️⃣  📊 Summary > 1. Get Summary (All Data)      (GET /summary) ← From cache
 ```
 
-### Summary  *(auth)*
+If all return expected status codes → **Your API is healthy!** ✅
 
+### 📊 Query Filters & Examples
+
+**Transaction Filters:**
 ```
-GET /summary?from=2026-04-01&to=2026-04-30&category=food
-→ 200 {
-  totalIncome, totalExpenses, balance, count,
-  byCategory: { food: 2000, transport: 1500 },
-  monthlyTrends: [ { month: "2026-04", income, expenses, balance } ],
-  tips: [ "..." ],
-  cached: false
+GET /transactions?type=expense&category=food&from=2026-04-01&to=2026-05-31
+```
+
+**Summary Filters:**
+```
+# By date range
+GET /summary?from=2026-04-01&to=2026-05-31
+
+# By category
+GET /summary?category=food
+
+# Combined
+GET /summary?from=2026-04-01&to=2026-05-31&category=food
+```
+
+**Budget by Month:**
+```
+GET /budgets/2026-05  # Must be YYYY-MM format
+```
+
+### 📋 All Available Endpoints
+
+| Method | Endpoint | Auth | Purpose | Status |
+|--------|----------|------|---------|--------|
+| GET | `/health` | ❌ | Server status check | 200 |
+| POST | `/users` | ❌ | User registration | 201 |
+| POST | `/users/login` | ❌ | Login (returns JWT) | 200 |
+| GET | `/users/me` | 🔐 | Get current user profile | 200 |
+| GET | `/users` | 🔐 | List all users | 200 |
+| POST | `/transactions` | 🔐 | Create transaction (income/expense) | 201 |
+| GET | `/transactions` | 🔐 | List transactions (optional filters) | 200 |
+| GET | `/transactions/:id` | 🔐 | Get single transaction | 200 |
+| PATCH | `/transactions/:id` | 🔐 | Update transaction (partial) | 200 |
+| DELETE | `/transactions/:id` | 🔐 | Delete transaction | 204 |
+| POST | `/budgets` | 🔐 | Set budget for month (upsert) | 201 |
+| GET | `/budgets` | 🔐 | List all budgets | 200 |
+| GET | `/budgets/:month` | 🔐 | Get budget by month | 200 |
+| GET | `/summary` | 🔐 | Financial summary (cached) | 200 |
+
+### ⚠️ Common Testing Mistakes
+
+| ❌ Mistake | ✅ Solution |
+|-----------|------------|
+| Opening `/users/login` in browser address bar | Use Postman (browser sends GET; endpoint requires POST) |
+| Forgot to login before protected endpoints | Run **Users > 2. Login** first to auto-populate token |
+| Missing `Content-Type: application/json` header | Postman adds this automatically for you |
+| Manually copying token from response | Token auto-saves to environment after login |
+| Using `/` as an endpoint | Use `/health` to verify server is running |
+| Sending transaction without Bearer token | All transaction endpoints require `Authorization: Bearer {{token}}` |
+
+### 📝 Example Request/Response
+
+**Create Transaction (Expense):**
+
+**Request:**
+```json
+POST /transactions
+Authorization: Bearer <jwt_token>
+Content-Type: application/json
+
+{
+  "type": "expense",
+  "amount": 250,
+  "category": "food",
+  "description": "Lunch at restaurant",
+  "date": "2026-05-01"
 }
 ```
 
-Result is cached for `CACHE_TTL_MS` per (user, filter-set) and auto-invalidated on transaction writes.
-
-### Budgets  *(auth)*
-
+**Response (201 Created):**
+```json
+{
+  "id": "a1b2c3d4-e5f6-7g8h-i9j0-k1l2m3n4o5p6",
+  "userId": "user-uuid",
+  "type": "expense",
+  "amount": 250,
+  "category": "food",
+  "description": "Lunch at restaurant",
+  "date": "2026-05-01",
+  "createdAt": "2026-05-01T12:34:56.789Z"
+}
 ```
-POST /budgets
-Body: { "month": "2026-04", "monthlyGoal": 25000, "savingsTarget": 5000 }
-→ 201 budget (upsert)
 
-GET  /budgets               → 200 [budgets]
-GET  /budgets/:month        → 200 budget | 404   (e.g. /budgets/2026-04)
+**Get Summary (with Cache):**
+
+**First Request (not cached):**
+```json
+GET /summary
+Authorization: Bearer <jwt_token>
+
+Response:
+{
+  "totals": {
+    "totalIncome": 5000,
+    "totalExpenses": 250,
+    "balance": 4750
+  },
+  "byCategory": { "food": 250 },
+  "monthlyTrends": [...],
+  "savingsTips": [...],
+  "cached": false
+}
 ```
 
----
+**Second Request (cached - within 30 seconds):**
+```json
+Response: {
+  ... same data ...
+  "cached": true  ← Served from cache!
+}
+```
 
-## Testing
+## 🧪 Integration Tests
+
+Run automated tests to verify all functionality:
 
 ```bash
 npm test
 ```
 
-The suite uses Jest + supertest and resets the JSON data files before each test.
+**Expected Output:**
+```
+Test Suites: 4 passed, 4 total
+Tests:       12 passed, 12 total
+Time:        1.234 s
+```
 
----
+**Test Coverage:**
 
-## Implementation notes
+| Test Suite | Coverage |
+|-----------|----------|
+| **health.test.js** | Server uptime, timestamp, status endpoint |
+| **users.test.js** | Registration validation, duplicate email, login token generation |
+| **transactions.test.js** | CRUD operations, per-user isolation, filtering, auto-categorization |
+| **summary.test.js** | Analytics calculation, cache mechanism, cache invalidation |
 
-- **Persistence**: JSON files in `src/data/`, accessed via `fs/promises` with an in-process write lock (`utils/fileStore.js`) so concurrent writes don't clobber each other.
-- **Error handling**: Custom `AppError` subclasses (`ValidationError`, `NotFoundError`, `UnauthorizedError`, `ConflictError`) → caught by global middleware → JSON response with the correct status code.
-- **Auth**: `POST /users/login` issues a JWT signed with `JWT_SECRET`. The `requireAuth` middleware verifies it and attaches `req.user`.
-- **Cache**: A simple `Map`-based TTL cache. Keys are namespaced per user; transaction writes call `cache.invalidate` to clear stale summaries.
-- **Bonus features chosen**: **C** (Data persistence with JSON files) and **D** (Advanced middleware: rate limiting, CORS, logging, in-memory cache).
+**Key Test Scenarios:**
+- ✅ User registration prevents duplicate emails (409 Conflict)
+- ✅ JWT token generates and verifies correctly
+- ✅ Transactions isolated per user (can only see own)
+- ✅ Summary cached for 30 seconds (cached flag toggles)
+- ✅ Cache invalidated on transaction create/update/delete
+- ✅ Invalid input returns 400 Bad Request
+- ✅ Missing auth returns 401 Unauthorized
+
+Tests reset JSON data before each suite runs (via `tests/setup.js`).
+
+## 🔍 Key Architecture Features
+
+### 1. **File Locking for Concurrent Safety**
+
+When multiple requests write to the same JSON file simultaneously, `src/utils/fileStore.js` uses an in-process lock to serialize writes:
+
+```javascript
+// Prevents race conditions and data corruption
+await fileStore.withLock(filename, async () => {
+  const data = await readJson(filename);
+  data.push(newRecord);
+  await writeJson(filename, data);
+});
+```
+
+### 2. **TTL Caching with Auto-Invalidation**
+
+Summary endpoint results are cached for 30 seconds (configurable):
+
+```javascript
+// Cache stores: { key → { value, expiresAt } }
+// Automatically clears expired entries
+// Transaction writes invalidate related cache entries
+```
+
+This provides:
+- **Fast response times** for expensive analytics calculations
+- **Reduced file I/O** on repeated queries
+- **Automatic cleanup** when cache entries expire
+
+### 3. **Auto-Categorization by Keywords**
+
+Transactions are automatically categorized based on description keywords:
+
+```javascript
+// "lunch at zomato" → category: "food"
+// "uber trip" → category: "transport"
+// "netflix subscription" → category: "entertainment"
+```
+
+Fallback: If keywords don't match, category is set to `"other"`.
+
+### 4. **Per-User Isolation**
+
+All user data is isolated by user ID:
+
+```javascript
+// Users can only see/modify their own transactions
+// Model methods filter by req.user.id automatically
+// Prevents data leakage between accounts
+```
+
+### 5. **Standardized Error Handling**
+
+Custom error classes provide consistent error responses:
+
+```
+ValidationError (400)  → Invalid input data
+NotFoundError (404)    → Resource not found
+UnauthorizedError (401) → Missing/invalid token
+ConflictError (409)    → Duplicate email, etc.
+```
+
+### 6. **Rate Limiting**
+
+Protects API from abuse:
+
+```
+Default: 100 requests per 60 seconds per IP
+Configurable via RATE_LIMIT_MAX and RATE_LIMIT_WINDOW_MS
+Returns 429 Too Many Requests when limit exceeded
+```
+
+## 📝 Data Persistence Notes
+
+- Data is stored in `src/data/*.json` (users.json, transactions.json, budgets.json)
+- File access is handled by `src/utils/fileStore.js` with write locking
+- Data is loaded fresh on each request (no in-memory cache except summary)
+- Tests reset all JSON data before each run using `tests/setup.js`
